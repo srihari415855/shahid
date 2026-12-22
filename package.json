@@ -1,0 +1,16 @@
+{
+  "name": "agrinex",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AGRINEX - Integrated Smart Agriculture, Intelligent Irrigation, Role-Based Authentication, Farm-to-Family QR Traceability & Smart Buyer Discovery Platform",
+  "scripts": {
+    "build": "npm ci --prefix backend && npm ci --prefix frontend && npm --prefix backend run prisma:generate && npm --prefix backend run build && npm --prefix frontend run build",
+    "start": "node scripts/embarko-start.mjs",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "test:backend": "npm --prefix backend test"
+  },
+  "dependencies": {
+    "setprototypeof": "^1.2.0"
+  }
+}

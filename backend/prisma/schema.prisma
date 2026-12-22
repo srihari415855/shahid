@@ -1,0 +1,362 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  fullName            String
+  email               String    @unique
+  phone               String?   @unique
+  passwordHash        String
+  role                String // FARMER | BUYER | CONSUMER
+  status              String    @default("PENDING_VERIFICATION") // ACTIVE | PENDING_VERIFICATION | SUSPENDED | DISABLED
+  emailVerifiedAt     DateTime?
+  phoneVerifiedAt     DateTime?
+  onboardingCompleted Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  farmerProfile             FarmerProfile?
+  farms                     Farm[]
+  irrigationPlans           IrrigationPlan[]
+  irrigationRecommendations IrrigationRecommendation[]
+  farmerTransactions        FarmerTransaction[]        @relation("FarmerTransactions")
+  buyerTransactions         FarmerTransaction[]        @relation("BuyerTransactions")
+  buyerProfile              BuyerProfile?
+  consumerProfile           ConsumerProfile?
+  sessions                  Session[]
+  verificationTokens        VerificationToken[]
+  passwordResetTokens       PasswordResetToken[]
+  consentRecords            ConsentRecord[]
+  auditLogs                 AuditLog[]
+
+  @@index([role])
+  @@index([status])
+}
+
+model FarmerProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  farmName  String?
+  city      String?
+  district  String?
+  state     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Farm {
+  id                 String   @id @default(uuid())
+  userId             String
+  name               String
+  city               String?
+  district           String?
+  state              String?
+  acreage            Float?
+  publicFarmId       String?  @unique
+  traceabilityPublic Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user                      User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zones                     Zone[]
+  crops                     Crop[]
+  irrigationPlans           IrrigationPlan[]
+  irrigationRecommendations IrrigationRecommendation[]
+  batches                   CropBatch[]
+  transactions              FarmerTransaction[]
+
+  @@index([userId])
+}
+
+model CropBatch {
+  id               String    @id @default(uuid())
+  batchId          String    @unique
+  farmId           String
+  cropId           String?
+  cropName         String
+  plantedAt        DateTime?
+  expectedHarvest  DateTime?
+  actualHarvest    DateTime?
+  quantity         Float?
+  quantityUnit     String?
+  status           String    @default("PLANNED")
+  notes            String?
+  publiclyApproved Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  farm         Farm                @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop         Crop?               @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  transactions FarmerTransaction[]
+
+  @@index([farmId, createdAt])
+  @@index([cropId])
+}
+
+model Zone {
+  id        String   @id @default(uuid())
+  farmId    String
+  name      String
+  acreage   Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  farm            Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crops           Crop[]
+  irrigationPlans IrrigationPlan[]
+
+  @@unique([farmId, name])
+  @@index([farmId])
+}
+
+model Crop {
+  id              String    @id @default(uuid())
+  farmId          String
+  zoneId          String?
+  name            String
+  variety         String?
+  plantedAt       DateTime?
+  expectedHarvest DateTime?
+  status          String    @default("PLANNED")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  farm            Farm                @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone            Zone?               @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  irrigationPlans IrrigationPlan[]
+  batches         CropBatch[]
+  transactions    FarmerTransaction[]
+
+  @@index([farmId])
+  @@index([zoneId])
+}
+
+model IrrigationPlan {
+  id                     String    @id @default(uuid())
+  userId                 String
+  farmId                 String
+  zoneId                 String?
+  cropId                 String?
+  cropName               String
+  method                 String
+  customMethod           String?
+  plantCount             Int?
+  areaAcres              Float
+  growthStage            String
+  soilType               String
+  waterHoldingMmPerM     Float
+  currentMoisturePct     Float
+  targetMoisturePct      Float
+  temperatureC           Float?
+  humidityPct            Float?
+  recentRainfallMm       Float?
+  cropEtcMmPerDay        Float?
+  flowRateLitresPerMin   Float
+  recommendedMethod      String?
+  waterDeficitMm         Float
+  waterRequirementLitres Float
+  estimatedMinutes       Float
+  durationSeconds        Int
+  status                 String    @default("CALCULATED")
+  startedAt              DateTime?
+  endsAt                 DateTime?
+  completedAt            DateTime?
+  stoppedAt              DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  user            User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farm            Farm                       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone            Zone?                      @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  crop            Crop?                      @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  recommendations IrrigationRecommendation[]
+
+  @@index([userId, createdAt])
+  @@index([farmId])
+  @@index([status, endsAt])
+}
+
+model IrrigationRecommendation {
+  id                         String   @id @default(uuid())
+  userId                     String
+  farmId                     String
+  planId                     String?
+  cropName                   String
+  growthStage                String
+  soilType                   String
+  currentMoisturePct         Float
+  targetMoisturePct          Float
+  areaAcres                  Float
+  method                     String
+  recommendationDate         String
+  action                     String
+  waterDeficitMm             Float
+  waterRequirementLitres     Float
+  reason                     String
+  changeSummary              String
+  currentTemperatureC        Float?
+  currentHumidityPct         Float?
+  currentRainMm              Float?
+  currentWindKmh             Float?
+  recentRainfallManualMm     Float?
+  recentRainfallWeatherMm    Float?
+  forecastTemperatureMaxC    Float?
+  forecastTemperatureMinC    Float?
+  forecastHumidityPct        Float?
+  forecastRainMm             Float?
+  forecastRainProbabilityPct Float?
+  forecastWindKmh            Float?
+  forecastEt0Mm              Float?
+  weatherUpdatedAt           DateTime
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farm Farm            @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plan IrrigationPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@unique([planId, recommendationDate])
+  @@index([userId, farmId, recommendationDate])
+}
+
+model BuyerProfile {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  businessName        String?
+  buyerCategory       String? // RETAILER | WHOLESALER | HOTEL | PROCESSOR | INSTITUTION | OTHER
+  contactPerson       String?
+  businessLocation    String?
+  preferredRegions    String?
+  produceCategories   String?
+  minQuantity         Float?
+  maxQuantity         Float?
+  preferredUnit       String?
+  qualityRequirements String?
+  supplyFrequency     String?
+  verificationStatus  String   @default("UNVERIFIED") // UNVERIFIED | PLATFORM_VERIFIED
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FarmerTransaction {
+  id              String   @id @default(uuid())
+  farmerId        String
+  buyerId         String
+  farmId          String
+  cropId          String?
+  cropBatchId     String?
+  quantity        Float
+  quantityUnit    String?
+  agreedPrice     Float?
+  currency        String?
+  transactionDate DateTime @default(now())
+  status          String   @default("PENDING")
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  farmer User       @relation("FarmerTransactions", fields: [farmerId], references: [id], onDelete: Cascade)
+  buyer  User       @relation("BuyerTransactions", fields: [buyerId], references: [id], onDelete: Cascade)
+  farm   Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop   Crop?      @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  batch  CropBatch? @relation(fields: [cropBatchId], references: [id], onDelete: SetNull)
+
+  @@index([farmerId, transactionDate])
+  @@index([buyerId])
+  @@index([farmId])
+}
+
+model ConsumerProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  preferredLocation String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  rememberMe Boolean   @default(false)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model VerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  channel   String // EMAIL | PHONE
+  target    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ConsentRecord {
+  id            String   @id @default(uuid())
+  userId        String
+  policyType    String // TERMS_AND_CONDITIONS | PRIVACY_POLICY
+  policyVersion String
+  acceptedAt    DateTime @default(now())
+  ipAddress     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  actorId      String?
+  action       String
+  resourceType String
+  resourceId   String?
+  statusChange String?
+  metadata     String?
+  createdAt    DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+}
